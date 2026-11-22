@@ -155,6 +155,21 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Windows guard ---------------------------------------------------------------
+# Fail fast before any destructive step. Under Git Bash/MSYS the leftover sweep
+# is blind (`pgrep` is absent, /proc/net/tcp does not exist), so the port scan
+# returns nothing and the script still stops the host service; shim cleanup then
+# deletes the prefix-root 9router CLI that Windows npm actually installs.
+case "$(uname -s 2>/dev/null || true):${OS:-}" in
+  MINGW*|MSYS*|CYGWIN*|*:Windows_NT)
+    warn "this installer is Linux/macOS only"
+    warn "on Windows it would stop the running service and delete the global CLI shims before failing"
+    warn "use the PowerShell installer instead - copy its one-liner from the project README"
+    warn "for a non-destructive trial, set NINEROUTER_ROOT and NINEROUTER_PORT with that installer"
+    exit 1
+    ;;
+esac
+
 # 1. Preflight -------------------------------------------------------------
 for cmd in node npm curl; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing dependency: $cmd" >&2; exit 1; }
@@ -208,7 +223,22 @@ restore_state() {
 trap restore_state EXIT
 TGZ="${TMPDIR_}/9router.tgz"
 say "Downloading ${DOWNLOAD_URL}"
-curl -fSL --retry 3 -o "$TGZ" "$DOWNLOAD_URL"
+# No -f here: the status is classified explicitly below, and -f would hide the
+# 404 behind curl's exit 22 with no way to tell it from a transport failure.
+if ! HTTP_CODE="$(curl -sSL --retry 3 -o "$TGZ" -w '%{http_code}' "$DOWNLOAD_URL")"; then
+  HTTP_CODE=000
+fi
+if [ "$HTTP_CODE" = "404" ]; then
+  rm -f "$TGZ"
+  warn "HTTP 404 - version ${CLEAN_VERSION:-} is not published"
+  warn "requested: ${DOWNLOAD_URL}"
+  warn "check available releases or use NINEROUTER_VERSION=latest"
+  exit 1
+fi
+if [ "$HTTP_CODE" != "200" ]; then
+  warn "download failed (HTTP ${HTTP_CODE}) after retries: ${DOWNLOAD_URL}"
+  exit 1
+fi
 [ -s "$TGZ" ] || { echo "Downloaded tarball is empty" >&2; exit 1; }
 okay "saved $(du -h "$TGZ" | cut -f1)"
 

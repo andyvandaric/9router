@@ -229,7 +229,27 @@ if ($downloadUri.Scheme -eq "file") {
   Copy-Item -LiteralPath $downloadUri.LocalPath -Destination $tgz -Force
   if (-not (Test-Path $tgz)) { throw "Local tarball not found: $($downloadUri.LocalPath)" }
 } else {
-  Invoke-WebRequest -Uri $downloadUrl -OutFile $tgz -UseBasicParsing
+  try {
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $tgz -UseBasicParsing
+  } catch {
+    $status = 0
+    if ($_.Exception.Response) { try { $status = [int]$_.Exception.Response.StatusCode } catch { } }
+    if ($status -eq 0) {
+      # GitHub sometimes drops the TLS connection on a 404 instead of returning
+      # the status, and then the exception carries no Response at all. Probe the
+      # URL directly so a missing tag is reported as missing, not as transport.
+      try {
+        $probe = & curl.exe -sS -o NUL -I -L --max-time 20 -w "%{http_code}" $downloadUrl 2>$null
+        if ("$probe" -match '^\d{3}$') { $status = [int]$probe }
+      } catch { }
+    }
+    if ($status -eq 404) {
+      # A 404 is not a network problem: that tag was never published. Say so,
+      # otherwise the user chases a connection error that does not exist.
+      throw "HTTP 404 - this version is not published. Requested: $downloadUrl . Pick an existing version from https://github.com/$RepoOwner/$RepoName/releases or use -Version latest."
+    }
+    throw
+  }
 }
 if (-not (Test-Path $tgz) -or (Get-Item $tgz).Length -lt 1MB) { throw "Downloaded tarball looks invalid" }
 Write-Okay "Saved $([Math]::Round((Get-Item $tgz).Length / 1MB, 1)) MB"
