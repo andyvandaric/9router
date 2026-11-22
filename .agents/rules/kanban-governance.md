@@ -85,8 +85,17 @@ High-integrity engineering requires empirical verification at both boundaries of
   - Typecheck, compiler, and linter diagnostic results (`lsp_diagnostics`, `go vet`, `biome check`).
   - Empirical verification that Definition of Done (DoD) criteria and PRD KPIs are fully satisfied.
   - Confirmation of zero regressions across adjacent subsystems.
+- **Cumulative Walkthrough Rule (Multi-Phase Cards)**: For a card spanning multiple PRD phases, each phase submission MUST begin with a heading of the exact form `### Phase NN: <Title>` so successive reports stack into one readable cumulative walkthrough. Never overwrite a prior phase section without re-emitting it under its own heading.
 - **Submission**: Registered via `kanban_artifacts(task_id="<id>", walkthrough_content="...")`.
 - **UI Indicator**: Displays a dedicated **Walkthrough** badge on the task card when content is present.
+
+### C. Commit-to-Phase Pipe Token Format (`commit_ids`)
+`commit_ids` accepts explicit pipe-delimited tokens that bind a commit SHA to the phase that authored it:
+- **Canonical form**: `<sha>|<phase>` — e.g. `296624bab|phase-04`.
+- **Bound form**: `<sha>|<phase>|sess:<id>|tree:<hash>` — adds the authoring session id and worktree hash for full provenance.
+- **Legacy form**: bare comma-separated SHAs (`abc1234`) remain valid; the router falls back to subject `[phase-NN]` parsing or the plan locator.
+- Multiple tokens MAY be submitted in one call: `commit_ids="296624bab|phase-04,7f10c9e|phase-05"`.
+- The `<phase>` field uses the zero-padded `phase-NN` form matching the blueprint filename and the commit subject `[phase-NN]` token defined in `git-semantic-commit-standard.md` Section 3.
 
 ---
 
@@ -153,7 +162,7 @@ Before invoking `kanban_create`, agents MUST execute:
    - Tier 3 Vector Semantic Cosine Similarity: BGE-M3 >= 0.75.
    - Zero-Token Fallback Guarantee: when 9router (`:20128`) is unreachable, creation degrades gracefully to Tier 1 + Tier 2 only. No token cost, no hard failure.
    - Blueprint Auto-Sync Invariant: `kanban_create` is strictly forbidden for PRD blueprints (`.claude/plans/<slug>/index.md`), which auto-sync via `blueprint-sync`. Always resolve the existing card by `blueprint_path`.
-- **Two Distinct Workflows (Direct Execution vs PRD Blueprint)**:
+- **Three Distinct Workflows (Direct Execution vs Tasklist-Only vs PRD Blueprint)**:
   1. **PRD Blueprint Workflow (`.claude/plans/<slug>/index.md`)**:
      - `kanban_create` is **STRICTLY FORBIDDEN**.
      - PRD blueprints are automatically discovered, parsed, and synced to Kanban cards by the background `blueprint-sync` engine.
@@ -175,6 +184,27 @@ Before invoking `kanban_create`, agents MUST execute:
          "pre_verification_content": "### Pre-Audit Report\n- Baseline verification against live AST ground truth: CONFIRMED.\n- Confidence Success Score: 98%."
        }
        ```
+  3. **Tasklist-Only Workflow (Multi-Step Operational / Content / Data Production, Zero Code Targets)**:
+     - For multi-step operational work producing artifacts only (SRT/HTML translation output, bulk content edits, documentation sets, hand data migrations) with **zero code-file targets** and/or an explicit structured `task_kind: "operational"` claim, `kanban_create` is permitted ONLY if no card exists. The `prd-workflow-gate` admits this tier before any file-ceiling check (`src/internal/hookengine/handlers_pretool.go:1155-1172`), so no PRD blueprint is required.
+     - Initialize a new card in `in_progress` via `kanban_create` (Tabs 1 & 2 mandatory) with a step-by-step production checklist:
+       ```json
+       {
+         "project": "<active-workspace-name>",
+         "title": "content(scope): <artifact production task, no code targets>",
+         "description": "Multi-step operational artifact production; zero code-file targets.",
+         "status": "in_progress",
+         "priority": "medium",
+         "tag": "content | data | translation",
+         "task_kind": "operational",
+         "assignee": "claude | antigravity | opencode | hermes",
+         "files": ["subs/ep01.srt", "subs/ep02.srt", "out/ep01.html"],
+         "plan_content": "- [ ] Step 1: Inventory source artifacts & freeze input list\n- [ ] Step 2: Run proven pipeline for batch 1 (per-step verifier evidence)\n- [ ] Step 3: Run proven pipeline for batch 2 (per-step verifier evidence)\n- [ ] Step 4: Validate outputs against source (artifact diff / spot check)\n- [ ] Step 5: Commit artifacts atomically & attach walkthrough evidence",
+         "pre_verification_content": "### Pre-Audit Report\n- Tier: Tasklist-Only (task_kind=operational; zero code-file targets).\n- Generator-line check: pipeline already proven; no generator script edits in scope.\n- Baseline verification against live disk ground truth: CONFIRMED."
+       }
+       ```
+     - **Generator-Line Invariant**: Changing or authoring a generator/converter script (`.go .ts .tsx .js .css .sql .sh .ps1`) produces >=1 code-file token and therefore classifies as **Direct Execution** or **Mandatory PRD** — never Tasklist-Only.
+     - **Zero-Schema Invariant**: `task_kind: "operational"` NEVER licenses DDL, database schema mutation, or daemon/lifecycle changes; those signals are evaluated first and block unconditionally (`handlers_pretool.go:780-791`).
+     - **TDD RGR Applicability**: TDD is **N/A** for this tier (no code behavior changes); per-step verifier evidence and artifact validation replace the RED/GREEN cycle.
 - **TDD RGR Discipline in Cards**: For tasks involving logic, APIs, calculations, or schemas, `plan_content` MUST NOT skip the RED (failing test) checkpoint.
 
 ---
@@ -211,17 +241,17 @@ When work references an authoritative PRD Blueprint:
 
 Prior to or upon transitioning a card to `done`, agents MUST attach final verification artifacts:
 1. **Verify Checklist Completion (Tab 2)**: All checkboxes in `plan_content` MUST evaluate to `- [x]`.
-2. **Attach Commit SHAs (Tab 3)**: Record git commit SHAs in `commit_ids`.
+2. **Attach Commit SHAs (Tab 3)**: Record git commit SHAs in `commit_ids`. For multi-phase PRD cards, use explicit pipe tokens `<sha>|<phase>` (canonical) or `<sha>|<phase>|sess:<id>|tree:<hash>` (bound) so each commit routes to its authoring phase; bare comma-separated SHAs remain accepted as a legacy fallback.
 3. **Verify Pre-Audit Evidence (Tab 2)**: Ensure `pre_verification_content` contains architectural baseline audit.
-4. **Author Comprehensive Walkthrough (Tab 4)**: Include test suite outputs, command evidence, and confirmation of zero regressions in `walkthrough_content`.
+4. **Author Comprehensive Walkthrough (Tab 4)**: Include test suite outputs, command evidence, and confirmation of zero regressions in `walkthrough_content`. Multi-phase submissions MUST start each phase section with `### Phase NN: <Title>`.
 5. **Submit Artifacts**:
    `kanban_artifacts(task_id="<id>", plan_content="...", walkthrough_content="...", commit_ids="...", pre_verification_content="...")`:
    ```json
    {
      "plan_content": "- [x] Step 1: Investigation complete\n- [x] Step 2: Implementation verified\n- [x] Step 3: Full test suites passing",
-     "walkthrough_content": "### Walkthrough & Verification\n- Implementation complete in target module.\n- Test runner: 100% PASS.\n- Zero functional regressions.",
+     "walkthrough_content": "### Phase 03: Governance Standardization\n- Implementation complete in target module.\n- Test runner: 100% PASS.\n- Zero functional regressions.",
      "pre_verification_content": "### Pre-Audit Report\n- Baseline verification verified before execution.\n- Confidence score: 98%.",
-     "commit_ids": "abc1234"
+     "commit_ids": "296624bab|phase-03"
    }
    ```
 6. **Mark Done**:
@@ -256,7 +286,7 @@ Implementation complete; verification in flight:
 
 ### State 3 — RECONCILED / DONE
 Terminal state; all surfaces reconciled atomically:
-- **Conventional Git Commit**: `git-master` creates the atomic conventional commit (e.g. `feat(scope): ... (phase-XX)`).
+- **Conventional Git Commit**: `git-master` creates the atomic conventional commit carrying the `[phase-NN]` subject token (e.g. `feat(scope): summary [phase-NN]`) per `git-semantic-commit-standard.md` Section 3.
 - **PRD Checklist**: All sub-phase checkboxes marked `- [x]` and phase status set to `✅ DONE`.
 - **Claude Code Task list**: Task marked `completed` (via `TaskUpdate`).
 - **Kanban card**: Moved to `done` with commit SHAs recorded via `kanban_artifacts` (`commit_ids`).
@@ -304,7 +334,7 @@ Agents and developers can interact with the Kanban board directly via native too
 | `kanban_list` | `{"project": "...", "status": "..."}` | List active cards per project |
 | `kanban_create` | `{"project": "...", "title": "...", "files": [...], "plan_content": "...", "priority": "urgent\|high\|medium\|low"}` | Create new card with Tab 1 & Tab 2 filled (STRICTLY for Direct Execution tasks without PRD; FORBIDDEN for PRD blueprints which auto-sync via `blueprint-sync`) |
 | `kanban_update` | `{"task_id": "...", "status": "...", "priority": "...", "assignee": "..."}` | Move card status (`backlog` ➔ `ready` ➔ `in_progress` ➔ `review` ➔ `done`) or update priority |
-| `kanban_artifacts` | `{"task_id": "...", "plan_content": "...", "pre_verification_content": "...", "walkthrough_content": "...", "commit_ids": "..."}` | Update checklist, pre-audit, walkthrough evidence, and commits |
+| `kanban_artifacts` | `{"task_id": "...", "plan_content": "...", "pre_verification_content": "...", "walkthrough_content": "...", "commit_ids": "..."}` | Update checklist, pre-audit, walkthrough evidence, and commits (`commit_ids` accepts pipe tokens `<sha>\|<phase>` or `<sha>\|<phase>\|sess:<id>\|tree:<hash>`) |
 | `kanban_claim_files` | `{"task_id": "...", "files": [...]}` | Register claimed files on Tab 1 |
 | `kanban_card_by_ref` | `{"ref": "..."}` | Resolve card ref (URL, query, or task ID) to full 4-tab payload |
 | `kanban_summary` | `{"project": "..."}` | In-process instant SQLite WAL Kanban telemetry (<0.1ms query, sub-5ms MCP) returning total, status distribution, and active tasks brief |
@@ -329,6 +359,4 @@ To prevent execution bottlenecks while preserving strict governance gates:
 1. **CEO / Lead Orchestrator**: Persona `Anke van der Meer` (`anke`, `lead-orchestrator`, `ceo`) holds universal standing delegated authority from the Owner. Orders, blueprints, and approvals signed by Anke bypass repo-local `.claude/approvers.json` restrictions and can be approved directly.
 2. **Dynamic Workstation Owner / Active Git User**: The primary workstation owner resolved dynamically from environment (`git config user.name`, `git config user.email`, `$USER`, `$USERNAME`, or generic token `owner`/`suite-owner`) holds intrinsic standing approval authority across all projects without hardcoded personal identities.
 3. **Approvers Allowlist Fallback**: If repo-local `.claude/approvers.json` is absent, the approval engine automatically checks global `~/.claude/approvers.json` before evaluating suite owner rules. Standing authority takes precedence over missing local configuration files.
-
-<!-- ACS workflow v1.7.0 -->
-<!-- ACS workflow v1.33.0+fe58ee9 -->
+<!-- ACS workflow v1.45.0+c2b45b8 -->

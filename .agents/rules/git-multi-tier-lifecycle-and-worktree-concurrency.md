@@ -13,7 +13,8 @@ Authoritative governance for all agents (Lead Orchestrator and Worker Subagents)
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                       LEVEL 1: DEVELOPMENT (Sandbox)                        │
-│  - Branch: Feature branch 'feat/<name>' (branched from 'dev' or 'staging')  │
+│  - Branch: Active working branch ('main', 'dev', or feature worktrees)      │
+│  - Fleet Alignment: All agents work synchronously on the designated trunk   │
 │  - Runtime: Local development sandbox, isolated test stores                 │
 │  - Guard Rule: Direct execution against Staging/Prod databases is FORBIDDEN │
 └──────────────────────────────────────┬──────────────────────────────────────┘
@@ -254,10 +255,11 @@ Before signaling task completion:
 
 ---
 
-## 🛑 Branch Protection Rules (HARD RULE)
+## 🛑 Branch Protection & Fleet Trunk Alignment Rules (HARD RULE)
 
-1. **Branch `main` is READ-ONLY for Development**: Agents MUST NOT perform exploratory coding, feature development, or direct fixes on `main`.
-2. **Promotion via Official Pipeline Only**: Updates enter `main` solely through verified pipeline promotion gates after all staging checks pass 100%.
+1. **Synchronous Fleet Alignment on Active Trunk**: In ACS architecture, all agents move as a unified fleet across branch tiers (`dev`, `staging`, or `main`). When development is designated to run directly on local `main`, all agents operate synchronously on `main` using Air-Gapped File Boundaries, Session Claims (R2), and Granular Staging (R4).
+2. **Remote Push Protection (HARD GATE)**: Direct push to remote production (`origin/main` / `prod`) remains strictly blocked until all promotion tests, schema validations, and pre-push gates pass 100%, and explicit human sign-off is granted. Local commits on `main` are safe, atomic, and reversible.
+3. **Promotion via Official Pipeline for Staged Environments**: When operating in multi-tier promotion mode, updates enter staging and production through verified pipeline promotion gates after all suite checks pass.
 
 ---
 
@@ -273,5 +275,4 @@ The tracked root `.mcp.json` containing `{}` is a **TEMPLATE**, not live configu
   ```
 - Tracked root `.mcp.json` MUST remain `{}` in source control.
 - **(d) Windows Index Lock Release & Shell Invariants**: On Windows, git operations MUST proactively force-release stale index locks before staging/committing: `powershell -NoProfile -NonInteractive -Command "& { if (Test-Path .git/index.lock) { Remove-Item .git/index.lock -Force }; git add ...; git commit ... }"`. Never enter repetitive git exit code 128 retry loops. Shell invariants: always use forward-slash paths (`/` or `{{PROJECT_ROOT}} never unescaped `\` in Bash); never assume `cd` persists across tool turns — use stateless CWD discipline via `git -C <dir>` or single-turn compound commands (`cd <dir> && <cmd>`).
-<!-- ACS workflow v1.6.1+12dfa56 -->
-<!-- ACS workflow v1.33.0+c8a2f8a -->
+<!-- ACS workflow v1.45.0+335ed0c -->

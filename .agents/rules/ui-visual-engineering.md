@@ -52,5 +52,4 @@ Every interactive component MUST explicitly handle all 8 states:
 ## 5. Immutability & File Constraints
 - Enforce immutability via object and array spread: `{ ...obj, key: 'val' }`, `[...items, newItem]`.
 - File size discipline: tolerance 300 LOC, hard ceiling at 500 LOC (warning at 300, blocked at 500).
-<!-- ACS workflow v1.6.1+4e24e01 -->
-<!-- ACS workflow v1.33.0+4e24e01 -->
+<!-- ACS workflow v1.45.0+4e24e01 -->

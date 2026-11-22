@@ -12,6 +12,16 @@ Two published artifacts live in this one repo:
 
 The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `cli/` (the launcher package), and `tests/`.
 
+## ACS Workflow Contract
+
+`AGENTS.md` is the authoritative entry point; `.agents/rules/` is the on-demand rule corpus. Read a rule only when its trigger applies — never all 21.
+
+- **Dispatch anchors**: every subagent dispatch carries these four tokens, singular and colon form. A missing one makes `prd-workflow-gate` fail closed (exit 2, `ANCHOR-REFUSAL`):
+  `Workspace:` · `Ground-Truth Logs / Baseline Evidence:` · `Target File Boundaries:` · `Template Contract:`
+- **Execution tiers**: 1–2 files, one domain, <100 LOC → execute directly; 3+ files → PRD blueprint in `.claude/plans/<suite>/index.md` first.
+- **Kanban**: every non-trivial task gets a card on `project=9router`; move it to `in_progress` before edits and `done` with a walkthrough after.
+- **Rules index**: `AGENTS.md` §8 lists all 21 rules by name and purpose — that index is the canon, not this file.
+
 ## Commands
 
 Dashboard/gateway (run from repo root):

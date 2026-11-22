@@ -14,10 +14,11 @@ Authoritative standard for selecting tools across built-in capabilities, ACS MCP
 
 All agents and models across the ACS ecosystem MUST strictly adhere to the ratified 4-tier execution speed hierarchy:
 
-> **Tie-breaker:** Native acs:core stdio (mcp__plugin_acs_core__*) selalu pertama, REST :20130 hanya saat stdio down, namespace lama terpisah hanya untuk Antigravity IDE.
+> **Tie-breaker:** Native acs:core stdio (`mcp__plugin_acs_core__*` / short name) selalu pertama untuk Claude Code dan Antigravity (Tier 1 Stdio), REST :20130 hanya saat stdio down atau untuk inspeksi eksternal.
 
-1. **Tier 1 (Primary for Agents / Zero-Shell)**: Native MCP Tools `acs:core`
+1. **Tier 1 (Primary for Agents / Zero-Shell)**: Native MCP Tools `acs:core` (Claude Code & Antigravity)
    - **Tools**: `kanban_update`, `kanban_artifacts`, `kanban_summary`, `kanban_card_by_ref`, `kanban_create`, `kanban_claim_files`, `kanban_list`, `search_memory`, `read_memory`, `save_memory`, `get_memory_graph`, `prune_memory`, `memory_summary`, `search_code`, `searchGitHub`, `web_search_exa`, `deep_research_exa`, `answer_exa`, `resolve-library-id`, `query-docs`, `lsp_*` (all via `acs:core`), etc.
+   - **Parity Invariant**: Baik Claude Code maupun Antigravity menikmati status Tier 1 Stdio resmi. Handler MCP menerima baik nama pendek (`search_memory`) maupun Claude Code FQN (`mcp__plugin_acs_core__search_memory`) secara setara melalui normalizer otomatis.
    - **Latency**: <2ms (Invoked directly via persistent stdio RPC, 0x shell spawn overhead). MANDATORY primary choice for all agents!
    - **Anti-Raw-Shell Query Rule**: Sub-agents MUST NOT use raw shell tools (`find`, `grep`, `cat`, `curl` via Bash) to query code or project context. Always use Tier 1 Native MCP Tools.
 2. **Tier 2 (CLI Fastpath)**: Binary Subcommands `acs ...`
@@ -79,7 +80,7 @@ Browser automation hierarchy structured by interactivity level and target defens
 | Tier | Engine / Tool | Characteristics & Protocol | Use Cases |
 |---|---|---|---|
 | **Tier 0** | **Built-in Chrome DevTools** | - Desktop visible window<br>- Full DOM access & CSS inspection<br>- Zero stealth overhead | - Local UI visual debugging (SolidJS/Vite)<br>- CSS layout, font, responsiveness audits<br>- Interactive user co-browsing |
-| **Tier 1** | **ACS CloakBrowser (`acs:core` browser sub-tools)** | - Headless Chromium + Playwright<br>- Local REST daemon (:20130 / :20150)<br>- 80 tools: route intercept, cookies, OCR, tracing, storage, persistent profiles<br>- Cloak stealth layer (fingerprints, timezones, locales) | - Standard to moderate background scraping<br>- Form submissions, DOM snapshots, OCR, PDF generation<br>- Automated tasks without intrusive window popups<br>- Standard Cloudflare / basic bot detection |
+| **Tier 1** | **ACS CloakBrowser (`mcp__acs-browser__*` sub-tools)** | - Headless Chromium + Playwright<br>- Dedicated streamable HTTP MCP server (`htt{{PROJECT_ROOT}}/127.0.0.1:20130/mcp/browser`, on-demand per project)<br>- 80 tools: route intercept, cookies, OCR, tracing, storage, persistent profiles<br>- Cloak stealth layer (fingerprints, timezones, locales) | - Standard to moderate background scraping<br>- Form submissions, DOM snapshots, OCR, PDF generation<br>- Automated tasks without intrusive window popups<br>- Standard Cloudflare / basic bot detection |
 | **Tier 2** | **Camoufox Engine** | - Anti-detect Firefox C++ fork<br>- Morphing TLS JA3/JA4, Canvas, WebGL, AudioContext, Font enumeration<br>- Non-Chromium signature | - Targets with aggressive Cloudflare Turnstile, Datadome, Akamai, or Kasada blocking Chromium CDP runtimes |
 | **Tier 3** | **SeleniumBase (UC Mode)** | - Undetected-ChromeDriver + CDP reconnection<br>- PyAutoGUI humanized mouse movements<br>- reCAPTCHA v2/v3 & Turnstile click solutions | - Active interstitial verification captchas requiring humanized mouse interaction and advanced evasion |
 
@@ -165,23 +166,26 @@ Starting in v1.18.0, Claude Code operates via the native plugin harness (`.claud
 
 ### 6.2 On-demand browser isolation (token budget)
 
-The 80 CloakBrowser tools (`mcp__plugin_acs_core__browser_*`, `mcp__plugin_acs_core__cloak_*`) are excluded from root turn context and isolated
+The 80 CloakBrowser tools use a **dedicated namespace, not `acs:core`**: `mcp__acs-browser__browser_*` and `mcp__acs-browser__cloak_*`.
+This is served by a separate streamable HTTP MCP server (`htt{{PROJECT_ROOT}}/127.0.0.1:20130/mcp/browser`), generated on demand per project — never under the `acs:core` plugin namespace.
+They are excluded from root turn context and isolated
 on demand to `acs-browser-agent` (sole EAGER owner) via `/browser --engine=cloak|camoufox|selenium`.
 All other agents reach browser automation only by delegating to `acs-browser-agent`.
 This preserves the prompt token budget (<2.3k tokens vs 20k+ for eager loading).
 Load browser schemas lazily only upon explicit invocation (see Section 4).
 
-### 6.3 Dual-track invariant
+### 6.3 Dual-track invariant & Stdio Parity
 
-- **Claude Code CLI**: native Stdio Plugin Harness (`plugin:acs:core`), 0 TCP ports.
-- **Antigravity IDE (`~/.gemini/`) and non-Claude consumers**: HTTP endpoints on port `:20130`.
-- Legacy `mcp__acs-search__*`, `mcp__acs-memory__*`, `mcp__acs-docs__*`, `mcp__acs-codesearch__*` HTTP namespaces are preserved on `:20130` exclusively for Antigravity IDE.
+- **Claude Code CLI & Antigravity IDE**: keduanya menikmati status Tier 1 Stdio resmi via in-process Stdio IPC (0 TCP ports). Router MCP `acs:core` secara transparan menormalisasi namespace FQN (`mcp__plugin_acs_core__<tool>`) dan nama pendek (`<tool>`) sehingga bebas kegagalan pemanggilan pada kedua platform.
+- **Legacy & Non-Claude consumers**: HTTP endpoints pada port `:20130` tetap didukung.
+- Legacy `mcp__acs-search__*`, `mcp__acs-memory__*`, `mcp__acs-docs__*`, `mcp__acs-codesearch__*` HTTP namespaces di `:20130` tetap tersedia sebagai fallback kompatibilitas.
+- **`acs-browser` (dedicated browser server)**: runs as its own streamable HTTP MCP server at `htt{{PROJECT_ROOT}}/127.0.0.1:20130/mcp/browser`, generated on demand per project. Its canonical tool namespace is `mcp__acs-browser__browser_*` and `mcp__acs-browser__cloak_*` — never under the `acs:core` plugin namespace.
 
 ---
 
 ## 7. Legacy → `acs:core` Alias Table (Single Source of Truth)
 
-One row per tool. New FQN prefix is always `mcp__plugin_acs_core__`. Triggers are ID / EN.
+One row per tool. The FQN prefix is `mcp__plugin_acs_core__` for every `acs:core` bundled tool; the browser rows (`mcp__acs-browser__browser_*`, `mcp__acs-browser__cloak_*`) belong to the separate on-demand `acs-browser` HTTP server (§6.2/§6.3). Triggers are ID / EN.
 
 | New `acs:core` tool | Old namespace | Owner EAGER agent | Mode | Triggers ID / EN |
 |---|---|---|---|---|
@@ -242,4 +246,4 @@ One row per tool. New FQN prefix is always `mcp__plugin_acs_core__`. Triggers ar
 | `browser_close` | — (new in `acs:core`) | acs-browser-agent only | on-demand (`/browser --engine`) | tutup sesi / close session |
 | `cloak_stealth_audit` | `mcp__acs-browser__cloak_stealth_audit` | acs-browser-agent only | on-demand (`/browser --engine`) | audit siluman / stealth audit |
 | `cloak_detection_test` | `mcp__acs-browser__cloak_detection_test` | acs-browser-agent only | on-demand (`/browser --engine`) | uji deteksi / detection test |
-<!-- ACS workflow v1.33.0+e24042d -->
+<!-- ACS workflow v1.45.0+35ad82c -->

@@ -118,5 +118,4 @@ When `ast_grep_search` or `ast_grep_replace` produces a syntax parse error or in
    - `sed`/`awk`/`perl -pi` shell fallbacks targeting a parse-failed file.
    - Deleting or hand-editing the gate state file (`.claude/state/ast-gate/<session>.json`) to bypass the block.
 5. **CLEARANCE**: the failure record clears only via `lsp_diagnostics` or a compiler/test command (`go build`, `go test`, `tsc --noEmit`, `bun test`) targeting the file. Clearance restores normal edit flow.
-<!-- ACS workflow v1.6.1+37d7707 -->
-<!-- ACS workflow v1.33.0+b9288b1 -->
+<!-- ACS workflow v1.45.0+b9288b1 -->

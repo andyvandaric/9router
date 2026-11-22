@@ -10,10 +10,11 @@ Authoritative governance for the ACS Sovereign Second Brain (`acs-memory`). All 
 
 ---
 
-## Invariant 1: Single Sovereign DB
+## Invariant 1: Single Sovereign DB & Project Boundary Armor
 
-- The sole memory database is `acs-memory.db`, resolved exclusively via `cliconfig.MemoryDBPath()` (`ACS_MEMORY_DB` override, else `~/.acs/memory/acs-memory.db`).
+- The sole memory database is `acs-memory.db`, resolved exclusively via `cliconfig.MemoryDBPath()` (`ACS_MEMORY_DB_PATH` override, else `~/.acs/memory/acs-memory.db`).
 - `acs-memory.db` is isolated from the research cache `articles.db`. Never read research articles as memory entries or write memory entries into the articles store.
+- **Strict Project Isolation (Zero Cross-Project Bleed)**: Memory search queries (`SearchQuery.ProjectSlug`) and Hippocampus recall MUST be scoped to the active workspace project slug (via `p.Project` or `memory.ProjectForPath(".")`). Cross-project memory leakage between workspaces (e.g. `acs` vs `uikode` vs `VPSEase`) is strictly prohibited.
 - DO NOT author local `*MemoryDBPath()` resolvers in any package. Consume the `cliconfig` facade.
 - Env-scoped runs MUST NOT cross-contaminate prod memory: dev/staging callers resolve their own data dir; purge/sync gates verify the target path before mutation.
 
@@ -24,9 +25,10 @@ Authoritative governance for the ACS Sovereign Second Brain (`acs-memory`). All 
 - `search_code` requires `query` of minimum 3 chars. `limit` is clamped to max 50, never rejected.
 - DO NOT persist file bodies, diffs, or secrets into code index rows to "speed up" recall.
 
-## Invariant 3: Hippocampus Instant Recall Hook
+## Invariant 3: Hippocampus Instant Recall & Granular Cache
 
-- On user prompt submit, the hippocampus hook injects relevant memory context automatically with a `<0.5ms` budget on cache hit.
+- On user prompt submit, the hippocampus hook injects relevant memory context automatically with a `<0.5ms` budget on cache hit via `RecallInstantContextForProject`.
+- **Granular Cache Invalidation (Anti-Thrashing)**: Memory ingestion MUST NOT execute global query cache wipeout (`DELETE FROM memory_query_cache`). Cache invalidation uses selective keyword token matching (`InvalidateQueryCacheForEntry`), and ephemeral entries (`session_snapshot`, `scratchpad`) bypass invalidation completely (*no-op*).
 - Recall is read-only: the hook MUST NOT write entries, mutate ranks, or trigger reindex during injection.
 - On miss or timeout, the hook degrades to empty context. It MUST NOT block the prompt pipeline or surface errors to the user.
 - Agents MUST NOT bypass recall by re-implementing ad-hoc memory prefetch in prompts.
@@ -54,7 +56,7 @@ Authoritative governance for the ACS Sovereign Second Brain (`acs-memory`). All 
 
 ## Invariant 7: Legacy OMC Unwiring
 
-- All OMC flat-file memory routines (`.omc/notepad.md`, `.omc/project-memory.json`, `.omc/shared-memory/`, `.omc/wiki/` direct writes) are DEPRECATED. All memory writes MUST route through `acs-memory.db` (SQLite WAL).
+- All flat-file memory routines (`~/.claude/projects/.../memory/*.md`, `MEMORY.md`, `.claude/memory/*.md`, `.omc/notepad.md`, `.omc/project-memory.json`, `.omc/shared-memory/`, `.omc/wiki/*.md`) are DEPRECATED. All memory writes MUST route through `acs-memory.db` (SQLite WAL FTS5) via `save_memory`.
 - Legacy endpoints serve read-only compat shims (`/api/omc/*` with `X-ACS-Deprecated` header). Direct writes to flat-file memory paths MUST be rejected.
 - `disallowed_tools` in tool-profiles SHALL enforce the lockout. Agents MUST NOT reintroduce flat-file memory writers to bypass the DB.
 
@@ -63,6 +65,17 @@ Authoritative governance for the ACS Sovereign Second Brain (`acs-memory`). All 
 - `search_code` (SQLite FTS trigram, sub-10ms) is the Tier 1 primary code search. Agents MUST query `search_code` before falling back to text search.
 - `Grep`/`Glob` are fallback only when `search_code` returns zero hits or the query is a raw regex unsuited to trigram. Fallback usage MUST be justified by the miss, never the default path.
 - Personas MUST declare this hierarchy in their Investigation Protocol blocks. Omitting the hierarchy is an audit finding.
+
+## Invariant 9: Dual-Brain Synapse™ & Bi-Temporal Ontological Graph
+
+- Second Brain utilizes hybrid retrieval via Reciprocal Rank Fusion ($k=60.0$) combining FTS5 BM25 lexical relevance and in-process vector cosine similarity in a single SQLite WAL CTE query.
+- Knowledge evolution uses bi-temporal semantic triples `(Subject, Predicate, Object)` with `valid_at` and `invalid_at` timestamps. Obsolete rules are retired non-destructively, preserving historical auditability while preventing obsolete pattern hallucination.
+- Embedding and vector operations MUST operate 100% CGo-free (`CGO_ENABLED="0"`) across all 6 release targets with zero external cloud API dependencies.
+
+## Invariant 10: Automated Retention & Storage Defragmentation
+
+- Superseded records in `decision` and `session` categories MUST be purged after a 14-day retention window (`SupersededRetentionSeconds = 14 * 86400`) along with virtual FTS index rows.
+- Background maintenance daemon tasks trigger SQLite incremental vacuuming and FTS optimization when dead rows are reclaimed, ensuring database storage stays compact (<60MB) and sub-10ms latency SLAs are preserved.
 
 ---
 
@@ -85,7 +98,7 @@ The `acs memory` CLI command suite provides sovereign control over the Second Br
 
 ## SQLite WAL Database Schema (`acs-memory.db`)
 
-All persistent Second Brain data resides in `~/.acs/memory/acs-memory.db` (or `ACS_MEMORY_DB` override) operating exclusively in SQLite WAL mode (`PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA mmap_size = 268435456`, `PRAGMA cache_size = -8000`):
+All persistent Second Brain data resides in `~/.acs/memory/acs-memory.db` (or `ACS_MEMORY_DB_PATH` override) operating exclusively in SQLite WAL mode (`PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA mmap_size = 268435456`, `PRAGMA cache_size = -8000`):
 
 ### 1. Table `memory_entries` (Core Sovereign Records)
 Primary relational store for all persistent engineering knowledge, architecture decision records, and task walkthroughs.
@@ -214,4 +227,4 @@ Agents interact with the Second Brain SQLite WAL database directly via 6 native 
 - Topic recall MUST use `search_memory` with a short query (<= 6 words) and a small `limit`, then `read_memory` per returned ID for full content.
 - Shell / curl / REST fallback for memory recall is STRICTLY FORBIDDEN when native MCP tools (`search_memory`, `read_memory`) are operational.
 - The default `get_memory_graph` limit stays small (<= 10). Fetching the full graph to "find" a topic is forbidden.
-<!-- ACS workflow v1.33.0+0fda488 -->
+<!-- ACS workflow v1.45.0+e2f50a5 -->

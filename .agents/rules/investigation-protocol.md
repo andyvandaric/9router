@@ -57,7 +57,7 @@ All child processes, scheduled tasks, background daemons, and CLI probes execute
 
 ### Subprocess Execution Rules
 1. **Mandatory Centralized Helper**:
-   - ALL subprocess execution in Go MUST use `acs-cli/internal/executil` (`executil.Command`, `executil.HideWindow`, `executil.HideBackgroundWindow`).
+   - ALL subprocess execution in Go MUST use `acs/internal/executil` (`executil.Command`, `executil.HideWindow`, `executil.HideBackgroundWindow`).
    - Authoring ad-hoc local `hideCommandWindow` helpers in other packages is STRICTLY FORBIDDEN.
 2. **Execution Class Flags**:
    - **CLI Probes / Short-Lived Commands**:
@@ -83,5 +83,4 @@ Every agent executing shell operations on Windows MUST adhere to these 5 pillars
 3. **PowerShell Single-Line Wrapper**: When PowerShell execution is required, wrap explicitly: `powershell -NoProfile -NonInteractive -Command "& { ... }"`. PowerShell-specific syntax (`@'...'@` here-strings, `$env:VAR`, backtick continuations) is strictly forbidden in the Bash tool.
 4. **Proactive Git Index Lock Release**: On Windows, proactively force-release stale index locks before staging/committing: `powershell -NoProfile -NonInteractive -Command "& { if (Test-Path .git/index.lock) { Remove-Item .git/index.lock -Force } }"`. Never enter repetitive git exit code 128 retry loops.
 5. **Tier 1 Native MCP Primacy**: Always prefer Native MCP Tools `acs:core` (`search_code`, `search_memory`, `kanban_*`, `lsp_*`) over raw CLI shell queries (`find`, `grep`, `cat`, `curl` via Bash). Raw CLI querying is an anti-pattern. NEVER use `Grep` with path patterns (e.g. `**/*.md`, `scripts/*.mjs`) — Grep searches content only and times out on broad scans; ALWAYS use `Glob` for file path discovery.
-<!-- ACS workflow v1.6.1+84189ab -->
-<!-- ACS workflow v1.33.0+de28d6b -->
+<!-- ACS workflow v1.45.0+f15ec65 -->
