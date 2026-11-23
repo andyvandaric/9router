@@ -81,6 +81,9 @@ graphify-out/*
 # Local-only working dirs (notes, vendored repos, scripts, skills)
 .claude/*
 !.claude/plans/
+# Nested packages carry their own .claude/ — session state must never ship.
+cli/.claude/
+tests/.claude/
 .docs/
 .repo/
 .script/
@@ -93,6 +96,11 @@ graphify-out/*
 9router-*
 
 # Local sensitive / temp files
+# `somecmd > NUL` under Git Bash creates a real file named NUL instead of the
+# Windows null device. It has carried a known_hosts line before — never commit.
+NUL
+# PowerShell module cache written into the cwd when the temp profile is missing.
+Microsoft/
 .engine-token.txt
 .tmp-prov.json
 .tmp-providers.json
