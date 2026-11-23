@@ -1,5 +1,9 @@
 # Phase 05 — `-Root` isolation is incomplete: the real data dir is still the host's
 
+**Status**: COMPLETED — fixed in `41642c55`, published, and re-verified against the
+raw-GitHub one-liner on 2026-11-23 (host `launcher.pid` absent, host `runtime/`
+mtime unmoved at 2026-06-26T14:41:18Z, live v0.5.119 untouched).
+
 ## Founder report (2026-11-22)
 "coba test oneline installer dari private repo ... test install di isolated env" → "ya perbaiki sekarang sampai bener2 jalan lancar"
 
