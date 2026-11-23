@@ -80,7 +80,7 @@ Update `concealFingerprintToolNames` or add `sanitizeToolDefinitions(tools)`:
 
 ## 5. Verification Checklist & Gate Criteria
 
-- [ ] New unit tests pass (`npx vitest run unit/opencode-fingerprint.test.js`).
-- [ ] No circular dependencies introduced.
-- [ ] Backward compatibility retained for `applyFingerprintTools`, `restoreToolNames`, `takeRenamedToolNames`.
-- [ ] Confidence Score >= 97%.
+- [x] New unit tests pass (`npx vitest run unit/opencode-fingerprint.test.js`).
+- [x] No circular dependencies introduced.
+- [x] Backward compatibility retained for `applyFingerprintTools`, `restoreToolNames`, `takeRenamedToolNames`.
+- [x] Confidence Score >= 97%.

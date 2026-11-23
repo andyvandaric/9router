@@ -78,9 +78,9 @@ When model is `isResponsesModel(model)` (e.g., `oc/muse-spark-1.3-contributor-fr
 
 ## 5. Verification Checklist & Gate Criteria
 
-- [ ] All three executors output dual session headers.
-- [ ] `x-opencode-client` defaults to `"cli"`.
-- [ ] `transformRequest` enforces `stream: true` on free tier models.
-- [ ] No regression on paid/standard tiers (`opencode-go`, direct chat completions).
-- [ ] Vitest unit tests pass.
-- [ ] Confidence Score >= 98%.
+- [x] All three executors output dual session headers.
+- [x] `x-opencode-client` defaults to `"cli"`.
+- [x] `transformRequest` enforces `stream: true` on free tier models.
+- [x] No regression on paid/standard tiers (`opencode-go`, direct chat completions).
+- [x] Vitest unit tests pass.
+- [x] Confidence Score >= 98%.
