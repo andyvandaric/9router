@@ -55,6 +55,9 @@ V4. Assert installed payload contains `app/.next-cli-build/server` and package v
 - `phase-03-tarball-version-read.md` — read the version from the tarball, not from the URL alone.
 - `phase-04-installer-failure-modes.md` — wrong-platform shell run damage (fail-fast guard) and 404-on-download
   reported as a transport error (explicit not-published message in both installers).
+- `phase-05-isolation-data-dir.md` — `-Root` isolation leaks the app data dir: `cli/cli.js` ignores
+  `DATA_DIR` and `install.ps1` never redirects `APPDATA`/`LOCALAPPDATA`/`DATA_DIR`, so an
+  "isolated" run overwrites the host's `launcher.pid`.
 
 ## Non-goals
 - No change to `open-sse/`, `src/`, tests, or the release workflow.

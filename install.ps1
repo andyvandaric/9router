@@ -75,9 +75,12 @@ if ($script:isolated) {
   $env:HOME = $env:USERPROFILE
   $env:TEMP = Join-Path $Root "temp"
   $env:TMP = $env:TEMP
+  $env:APPDATA = Join-Path $Root "appdata"
+  $env:LOCALAPPDATA = Join-Path $Root "localappdata"
+  $env:DATA_DIR = Join-Path $Root "data"
   $env:npm_config_prefix = Join-Path $Root "npm-prefix"
   $env:npm_config_cache = Join-Path $Root "npm-cache"
-  foreach ($dir in @($env:USERPROFILE, $env:TEMP, $env:npm_config_prefix, $env:npm_config_cache)) {
+  foreach ($dir in @($env:USERPROFILE, $env:TEMP, $env:APPDATA, $env:LOCALAPPDATA, $env:DATA_DIR, $env:npm_config_prefix, $env:npm_config_cache)) {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
   }
 }
@@ -140,8 +143,13 @@ function Stop-IsolatedServer {
 
 function Restore-PreviousState {
   if ($script:isolated) {
+    $ownedByRun = $script:portOwnedByRun
     Stop-IsolatedServer
-    Write-Okay "Isolated run: stopped the server this install started"
+    if ($ownedByRun) {
+      Write-Okay "Isolated run: stopped the server this install started"
+    } else {
+      Write-Okay "Isolated run: no server was started by this run"
+    }
     return
   }
   $wd = Get-ScheduledTask -TaskName $WatchdogTaskPattern -ErrorAction SilentlyContinue
@@ -596,7 +604,7 @@ if (-not $NoStart) {
   Write-Host ""
   Write-Host "  Dashboard: $ServerUrl/dashboard" -ForegroundColor White
   Write-Host "  Gateway:   $ServerUrl/v1" -ForegroundColor White
-  Write-Host "  Data dir:  $env:USERPROFILE\.9router (untouched by this install)" -ForegroundColor Gray
+  Write-Host "  Data dir:  $(if ($env:DATA_DIR) { $env:DATA_DIR } elseif ($env:APPDATA) { Join-Path $env:APPDATA '9router' } else { Join-Path $env:USERPROFILE 'AppData\Roaming\9router' }) (untouched by this install)" -ForegroundColor Gray
 } else {
   # Backtick-escaped quotes, not \" - PowerShell does not treat \" as an escape
   # inside a double-quoted string: it closes the string, so Write-Step received
